@@ -4,6 +4,7 @@ Uses only the standard library, so it also works when the Python setup step
 itself is what failed.
 """
 import os
+import re
 import smtplib
 import sys
 from email.message import EmailMessage
@@ -38,12 +39,22 @@ def main():
     msg = build_message(
         os.environ['SUPPLIER'], sender, os.environ['ALERT_TO'],
         os.environ['RUN_URL'], os.environ.get('IS_TEST') == 'true')
+    # Only yes/no answers are printed: the logs of this repository are public.
+    print('MAIL_USERNAME arata ca o adresa de email:',
+          bool(re.fullmatch(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+', sender)))
+    print('MAIL_PASSWORD arata ca o parola de aplicatie Google:',
+          bool(re.fullmatch(r'[a-z]{16}', password)))
+    stage = 'conectare'
     try:
         with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30) as smtp:
+            stage = 'salut'
+            smtp.ehlo()
+            stage = 'autentificare'
             smtp.login(sender, password)
+            stage = 'trimitere'
             smtp.send_message(msg)
     except (smtplib.SMTPException, OSError) as e:
-        print(f'EROARE: alerta nu a fost trimisa: {e}')
+        print(f'EROARE: alerta nu a fost trimisa (etapa: {stage}): {e}')
         return 1
     print('Alerta a fost trimisa.')
     return 0
