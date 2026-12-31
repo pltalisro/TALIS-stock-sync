@@ -13,16 +13,18 @@ SMTP_HOST = 'smtp.gmail.com'
 SMTP_PORT = 465
 
 
-def build_message(supplier, sender, recipient, run_url, is_test):
+def build_message(supplier, sender, recipient, run_url, is_test, reason=''):
     prefix = 'TEST - ' if is_test else ''
     msg = EmailMessage()
     msg['Subject'] = f'{prefix}ALERTĂ: stocul {supplier} nu s-a actualizat'
     msg['From'] = f'Automatizare Stoc <{sender}>'
     msg['To'] = recipient
     intro = 'Acesta este un test. Stocul nu a fost modificat.\n\n' if is_test else ''
+    cause = f'Motiv: {reason}.\n' if reason else ''
     msg.set_content(
         f'{intro}'
         f'Sincronizarea automată a stocului {supplier} a eșuat.\n'
+        f'{cause}'
         'Până la reparare, magazinul folosește ultimul fișier de stoc bun.\n\n'
         f'Detalii: {run_url}\n'
     )
@@ -38,7 +40,8 @@ def main():
         return 1
     msg = build_message(
         os.environ['SUPPLIER'], sender, os.environ['ALERT_TO'],
-        os.environ['RUN_URL'], os.environ.get('IS_TEST') == 'true')
+        os.environ['RUN_URL'], os.environ.get('IS_TEST') == 'true',
+        os.environ.get('ALERT_REASON', ''))
     # Only yes/no answers are printed: the logs of this repository are public.
     print('MAIL_USERNAME arata ca o adresa de email:',
           bool(re.fullmatch(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+', sender)))

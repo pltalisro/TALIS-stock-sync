@@ -1,0 +1,33 @@
+name: Verificare Zilnica Stocuri
+
+on:
+  schedule:
+    # Seara, dupa ce rularile furnizorilor s-au terminat de obicei
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout cod
+        uses: actions/checkout@v3
+
+      - name: Verificare ultima rulare reusita
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 check_freshness.py
+
+      - name: Alerta email la eroare
+        if: failure()
+        env:
+          SUPPLIER: furnizorilor
+          ALERT_TO: contact@talis.ro
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 send_alert.py

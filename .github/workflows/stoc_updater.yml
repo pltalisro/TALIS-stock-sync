@@ -11,6 +11,10 @@ on:
         description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
         type: boolean
         default: false
+      accepta_fisier:
+        description: 'Accepta fisierul chiar daca are mult mai putine produse (doar daca furnizorul a confirmat)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,7 +44,13 @@ jobs:
           OBSESSION_FTP_HOST: ${{ secrets.OBSESSION_FTP_HOST }}
           OBSESSION_FTP_USER: ${{ secrets.OBSESSION_FTP_USER }}
           OBSESSION_FTP_PASSWORD: ${{ secrets.OBSESSION_FTP_PASSWORD }}
+        timeout-minutes: 10
         run: python download_script.py
+
+      - name: Verificare continut fisier
+        env:
+          ACCEPT_FILE: ${{ inputs.accepta_fisier }}
+        run: python check_stock.py Obsession
 
       - name: Verificare si Commit
         run: |
@@ -63,6 +73,7 @@ jobs:
           else
             echo "S-au gasit modificari. Se face update..."
             git commit -m "Update stoc Obsession $(date +'%Y-%m-%d')"
+            git pull --rebase
             git push
           fi
 

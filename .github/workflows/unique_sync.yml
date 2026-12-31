@@ -9,6 +9,10 @@ on:
         description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
         type: boolean
         default: false
+      accepta_fisier:
+        description: 'Accepta fisierul chiar daca are mult mai putine produse (doar daca furnizorul a confirmat)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,7 +35,13 @@ jobs:
           python-version: '3.13'
 
       - name: Rulare script descarcare
+        timeout-minutes: 10
         run: python download_unique.py
+
+      - name: Verificare continut fisier
+        env:
+          ACCEPT_FILE: ${{ inputs.accepta_fisier }}
+        run: python check_stock.py Unique
 
       - name: Salvare in GitHub
         run: |
@@ -42,6 +52,7 @@ jobs:
             echo "Nu sunt modificari."
           else
             git commit -m "Update stoc Unique $(date +'%Y-%m-%d')"
+            git pull --rebase
             git push
           fi
 
