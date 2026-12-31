@@ -5,12 +5,13 @@ on:
     # Ora 05:15 UTC inseamna 07:15 sau 08:15 Romania
     # Punem un minut ciudat (15) ca sa evitam aglomeratia de la ora fixa
     - cron: '15 5 * * *'
-  workflow_dispatch: # Buton manual
+  workflow_dispatch:
     inputs:
-      test_alerta:
-        description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
-        type: boolean
-        default: false
+      test:
+        description: 'Test: alerta = esueaza de 3 ori si trimite email; reincercare = esueaza o data, apoi ruleaza normal'
+        type: choice
+        options: ['nu', 'alerta', 'reincercare']
+        default: 'nu'
       accepta_fisier:
         description: 'Accepta fisierul chiar daca are mult mai putine produse (doar daca furnizorul a confirmat)'
         type: boolean
@@ -19,71 +20,62 @@ on:
 permissions:
   contents: write
 
+# Three attempts, three hours apart; the email is sent only if all of them fail.
 jobs:
-  update-stock:
+  incercarea_1:
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Obsession
+      force_error: ${{ inputs.test == 'alerta' || inputs.test == 'reincercare' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  incercarea_2:
+    needs: [incercarea_1]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' }}
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Obsession
+      wait_minutes: ${{ (inputs.test || 'nu') != 'nu' && 1 || 180 }}
+      force_error: ${{ inputs.test == 'alerta' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  incercarea_3:
+    needs: [incercarea_1, incercarea_2]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' && needs.incercarea_2.outputs.ok != 'true' }}
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Obsession
+      wait_minutes: ${{ (inputs.test || 'nu') != 'nu' && 1 || 180 }}
+      force_error: ${{ inputs.test == 'alerta' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  alerta:
+    needs: [incercarea_1, incercarea_2, incercarea_3]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' && needs.incercarea_2.outputs.ok != 'true' && needs.incercarea_3.outputs.ok != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout cod
         uses: actions/checkout@v3
-        with:
-          fetch-depth: 0 # Luam tot istoricul pentru a evita erori la diff
 
-      - name: Test alerta (doar la cerere)
-        if: ${{ inputs.test_alerta }}
-        run: |
-          echo "Eroare provocata intentionat, pentru testul alertei."
-          exit 1
-
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.13'
-
-      - name: Rulare script download
-        env:
-          OBSESSION_FTP_HOST: ${{ secrets.OBSESSION_FTP_HOST }}
-          OBSESSION_FTP_USER: ${{ secrets.OBSESSION_FTP_USER }}
-          OBSESSION_FTP_PASSWORD: ${{ secrets.OBSESSION_FTP_PASSWORD }}
-        timeout-minutes: 10
-        run: python download_script.py
-
-      - name: Verificare continut fisier
-        env:
-          ACCEPT_FILE: ${{ inputs.accepta_fisier }}
-        run: python check_stock.py Obsession
-
-      - name: Verificare si Commit
-        run: |
-          # Verificam daca fisierul exista
-          if [ ! -f stoc_obsession.csv ]; then
-            echo "EROARE: Fisierul csv nu a fost descarcat!"
-            exit 1
-          fi
-
-          # Configuram Git
-          git config --global user.name 'GitHub Action'
-          git config --global user.email 'action@github.com'
-          
-          # Adaugam fisierul
-          git add stoc_obsession.csv
-          
-          # Verificam daca sunt modificari reale
-          if git diff --staged --quiet; then
-            echo "Nu exista modificari in stoc. Commit-ul este anulat."
-          else
-            echo "S-au gasit modificari. Se face update..."
-            git commit -m "Update stoc Obsession $(date +'%Y-%m-%d')"
-            git pull --rebase
-            git push
-          fi
-
-      - name: Alerta email la eroare
-        if: failure()
+      - name: Trimitere alerta pe email
         env:
           SUPPLIER: Obsession
           ALERT_TO: contact@talis.ro
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          IS_TEST: ${{ inputs.test_alerta }}
+          IS_TEST: ${{ inputs.test == 'alerta' }}
+          TIME_1: ${{ needs.incercarea_1.outputs.time }}
+          TIME_2: ${{ needs.incercarea_2.outputs.time }}
+          TIME_3: ${{ needs.incercarea_3.outputs.time }}
+          REASON_1: ${{ needs.incercarea_1.outputs.reason }}
+          REASON_2: ${{ needs.incercarea_2.outputs.reason }}
+          REASON_3: ${{ needs.incercarea_3.outputs.reason }}
         run: python3 send_alert.py
+
+      - name: Marcare rulare ca esuata
+        if: always()
+        run: exit 1

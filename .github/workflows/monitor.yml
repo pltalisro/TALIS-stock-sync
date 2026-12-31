@@ -25,7 +25,7 @@ jobs:
       - name: Alerta email la eroare
         if: failure()
         env:
-          SUPPLIER: furnizorilor
+          IS_MONITOR: 'true'
           ALERT_TO: contact@talis.ro
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}

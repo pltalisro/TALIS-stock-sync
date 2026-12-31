@@ -82,9 +82,9 @@ def main():
         print(f'ATENTIE: acceptat manual, desi: {reason}')
         return 0
     print(f'EROARE: fisierul nu se salveaza: {reason}')
-    if os.environ.get('GITHUB_ENV'):
-        with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
-            f.write(f'ALERT_REASON={reason}\n')
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(f'reason={reason}\n')
     return 1
 
 

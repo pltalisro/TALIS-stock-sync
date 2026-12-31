@@ -5,10 +5,11 @@ on:
     - cron: '45 4 * * *' # Ruleaza la 06:45 RO
   workflow_dispatch:
     inputs:
-      test_alerta:
-        description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
-        type: boolean
-        default: false
+      test:
+        description: 'Test: alerta = esueaza de 3 ori si trimite email; reincercare = esueaza o data, apoi ruleaza normal'
+        type: choice
+        options: ['nu', 'alerta', 'reincercare']
+        default: 'nu'
       accepta_fisier:
         description: 'Accepta fisierul chiar daca are mult mai putine produse (doar daca furnizorul a confirmat)'
         type: boolean
@@ -17,52 +18,62 @@ on:
 permissions:
   contents: write
 
+# Three attempts, three hours apart; the email is sent only if all of them fail.
 jobs:
-  update:
+  incercarea_1:
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Unique
+      force_error: ${{ inputs.test == 'alerta' || inputs.test == 'reincercare' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  incercarea_2:
+    needs: [incercarea_1]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' }}
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Unique
+      wait_minutes: ${{ (inputs.test || 'nu') != 'nu' && 1 || 180 }}
+      force_error: ${{ inputs.test == 'alerta' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  incercarea_3:
+    needs: [incercarea_1, incercarea_2]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' && needs.incercarea_2.outputs.ok != 'true' }}
+    uses: ./.github/workflows/sync_attempt.yml
+    secrets: inherit
+    with:
+      supplier: Unique
+      wait_minutes: ${{ (inputs.test || 'nu') != 'nu' && 1 || 180 }}
+      force_error: ${{ inputs.test == 'alerta' }}
+      accept_file: ${{ inputs.accepta_fisier || false }}
+
+  alerta:
+    needs: [incercarea_1, incercarea_2, incercarea_3]
+    if: ${{ !cancelled() && needs.incercarea_1.outputs.ok != 'true' && needs.incercarea_2.outputs.ok != 'true' && needs.incercarea_3.outputs.ok != 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Test alerta (doar la cerere)
-        if: ${{ inputs.test_alerta }}
-        run: |
-          echo "Eroare provocata intentionat, pentru testul alertei."
-          exit 1
+      - name: Checkout cod
+        uses: actions/checkout@v3
 
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.13'
-
-      - name: Rulare script descarcare
-        timeout-minutes: 10
-        run: python download_unique.py
-
-      - name: Verificare continut fisier
-        env:
-          ACCEPT_FILE: ${{ inputs.accepta_fisier }}
-        run: python check_stock.py Unique
-
-      - name: Salvare in GitHub
-        run: |
-          git config --global user.name 'GitHub Action'
-          git config --global user.email 'action@github.com'
-          git add stoc_unique.csv
-          if git diff --staged --quiet; then
-            echo "Nu sunt modificari."
-          else
-            git commit -m "Update stoc Unique $(date +'%Y-%m-%d')"
-            git pull --rebase
-            git push
-          fi
-
-      - name: Alerta email la eroare
-        if: failure()
+      - name: Trimitere alerta pe email
         env:
           SUPPLIER: Unique
           ALERT_TO: contact@talis.ro
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          IS_TEST: ${{ inputs.test_alerta }}
+          IS_TEST: ${{ inputs.test == 'alerta' }}
+          TIME_1: ${{ needs.incercarea_1.outputs.time }}
+          TIME_2: ${{ needs.incercarea_2.outputs.time }}
+          TIME_3: ${{ needs.incercarea_3.outputs.time }}
+          REASON_1: ${{ needs.incercarea_1.outputs.reason }}
+          REASON_2: ${{ needs.incercarea_2.outputs.reason }}
+          REASON_3: ${{ needs.incercarea_3.outputs.reason }}
         run: python3 send_alert.py
+
+      - name: Marcare rulare ca esuata
+        if: always()
+        run: exit 1
