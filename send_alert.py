@@ -15,6 +15,7 @@ SMTP_PORT = 465
 SUBJECT_TAG = 'ALERTA GitHub stoc'
 REPO_URL = 'https://github.com/pltalisro/TALIS-stock-sync'
 DEBUG_DOC_URL = 'https://docs.google.com/document/d/1UhuEls5y6MDtzq18SVShL7QTYxyoLXEAM1xrCw_yBYs/edit'
+GUIDE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ghid_reparare.txt')
 WORKFLOWS = {'Actona': 'actona_sync.yml', 'Unique': 'unique_sync.yml', 'Obsession': 'stoc_updater.yml'}
 
 
@@ -28,7 +29,7 @@ def explain(reason):
         return 'Furnizorul nu și-a mai actualizat fișierul. Întreabă-l de ce.'
     if any(k in text for k in ('a scăzut', 'au scăzut', 'este gol', 'nu au cod')):
         return ('Furnizorul a trimis un fișier care arată greșit, așa că nu l-am salvat. Întreabă-l dacă este corect. '
-                'Dacă da, îl poți accepta manual (pașii sunt în documentul de reparare).')
+                'Dacă da, îl poți accepta manual (pașii sunt în ghidul de mai jos).')
     if 'http error 5' in text:
         return 'Serverul furnizorului are o defecțiune. Scrie-i furnizorului; de obicei nu avem ce repara noi.'
     if 'http error 4' in text:
@@ -40,6 +41,15 @@ def explain(reason):
     if any(k in text for k in ('no such file', '550')):
         return 'Fișierul de stoc nu mai este la locul lui pe serverul furnizorului. Întreabă-l unde l-a mutat.'
     return 'Cauza nu este una cunoscută. Dă textul de mai jos lui Claude.'
+
+
+def load_guide():
+    """The repair guide text; a missing file must never stop the alert."""
+    try:
+        with open(GUIDE_FILE, encoding='utf-8') as f:
+            return f.read()
+    except OSError:
+        return f'Ghidul nu a putut fi citit. Îl găsești aici: {DEBUG_DOC_URL}\n'
 
 
 def build_supplier_alert(env):
@@ -73,7 +83,7 @@ UNDE VEZI PROBLEMA
 CE POȚI FACE
 - Pornire manuală: {REPO_URL}/actions/workflows/{WORKFLOWS[supplier]}
   Apasă "Run workflow", apoi butonul verde.
-- Ghidul de reparare: {DEBUG_DOC_URL}
+- Ghidul de reparare este mai jos, în acest email. Versiunea completă: {DEBUG_DOC_URL}
 - GitHub încearcă din nou singur mâine.
 
 TEXT DE COPIAT PENTRU CLAUDE
@@ -100,7 +110,7 @@ UNDE VEZI PROBLEMA
    Deschide-o din lista din stânga și apasă "Enable workflow", dacă apare butonul.
 
 GHIDUL DE REPARARE
-{DEBUG_DOC_URL}
+Este mai jos, în acest email. Versiunea completă: {DEBUG_DOC_URL}
 
 TEXT DE COPIAT PENTRU CLAUDE
 Verificarea zilnică a stocurilor din GitHub (pltalisro/TALIS-stock-sync) a găsit o problemă: {reason}.
@@ -114,6 +124,7 @@ Găsește cauza și propune reparația. Nu pune nimic pe main fără aprobarea m
 def main():
     env = os.environ
     subject, body = build_monitor_alert(env) if env.get('IS_MONITOR') == 'true' else build_supplier_alert(env)
+    body += f"\n{'=' * 60}\n\n{load_guide()}"
     # Google shows app passwords in groups of four; the spaces are not part of it.
     sender = env.get('MAIL_USERNAME', '').strip()
     password = ''.join(env.get('MAIL_PASSWORD', '').split())

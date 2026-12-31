@@ -1,0 +1,81 @@
+GHID DE REPARARE - PENTRU ECHIPĂ
+
+Ce scrie în eroare și ce faci:
+
+* HTTP Error 500, 502, 503
+  Serverul furnizorului este defect. Scrii furnizorului și îi trimiți eroarea.
+
+* HTTP Error 401, 403, 404
+  Linkul s-a schimbat sau accesul a fost oprit. Ceri linkul nou, iar Claude îl pune în script.
+
+* Authentication failed, 530, Login incorrect
+  Utilizatorul sau parola nu mai sunt bune. Ceri datele noi și le pui în GitHub Secrets. Nu le trimiți în chat.
+
+* timed out, Connection refused, Name or service not known
+  Serverul furnizorului nu răspunde. Întrebi furnizorul dacă funcționează sau dacă i-a schimbat adresa.
+
+* No such file, 550
+  Fișierul nu mai este la locul lui. Întrebi furnizorul unde l-a mutat sau cum se numește acum.
+
+* numărul de produse a scăzut, produsele cu stoc au scăzut
+  Fișierul nou are sub jumătate din produsele de data trecută. Întrebi furnizorul dacă este corect. Dacă da, îl accepți manual.
+
+* fișierul primit este gol, nu au cod sau stoc care se poate citi
+  Furnizorul a trimis un fișier greșit sau i-a schimbat forma. Întrebi furnizorul. Dacă forma nouă rămâne, Claude adaptează scriptul.
+
+* furnizorul a trimis un fișier vechi
+  Fișierul Obsession are peste 3 zile. Întrebi furnizorul de ce nu l-a actualizat.
+
+* nicio actualizare reușită în ultimele 48 de ore
+  Automatizarea nu mai pornește sau eșuează repetat. Verifici în Actions dacă a fost dezactivată și apeși "Enable workflow".
+
+* version was not found for Ubuntu
+  GitHub și-a schimbat sistemul, iar versiunea de Python nu mai există. Dai eroarea lui Claude.
+
+Pornire manuală:
+1. Deschizi automatizarea:
+   Actona: https://github.com/pltalisro/TALIS-stock-sync/actions/workflows/actona_sync.yml
+   Unique: https://github.com/pltalisro/TALIS-stock-sync/actions/workflows/unique_sync.yml
+   Obsession: https://github.com/pltalisro/TALIS-stock-sync/actions/workflows/stoc_updater.yml
+2. Apeși "Run workflow". Lași ramura "main" și testul pe "nu".
+3. Apeși butonul verde și verifici dacă rularea iese verde.
+
+Acceptarea manuală a unui fișier:
+Doar după ce furnizorul confirmă că fișierul este corect. La pornirea manuală bifezi "Accepta fisierul chiar daca are mult mai putine produse". Un fișier gol nu poate fi acceptat nici așa.
+
+Schimbarea unei parole:
+1. Deschizi https://github.com/pltalisro/TALIS-stock-sync/settings/secrets/actions
+2. Apeși pe creionul din dreptul numelui, lipești valoarea nouă și apeși "Update secret".
+   Actona: ACTONA_SFTP_HOST, ACTONA_SFTP_USER, ACTONA_SFTP_PASS
+   Obsession: OBSESSION_FTP_HOST, OBSESSION_FTP_USER, OBSESSION_FTP_PASSWORD
+   Email de alertă: MAIL_USERNAME, MAIL_PASSWORD
+   Unique nu are parolă; linkul este în script.
+3. Pornești manual o rulare pentru verificare.
+
+
+GHID DE REPARARE - PENTRU CLAUDE SAU UN PROGRAMATOR
+
+Reguli:
+- Nimic nu ajunge pe main fără aprobarea explicită a lui Max, pentru fiecare acțiune.
+- Se lucrează și se testează pe o ramură separată. O rulare reușită salvează fișierul pe ramura pe care rulează.
+- Repository-ul și jurnalele sunt publice. Nu se afișează și nu se salvează parole.
+- Numele și forma fișierelor CSV nu se schimbă: MerchantPro le citește prin link direct de pe main.
+- Textul "ALERTA GitHub stoc" din subiect nu se schimbă: filtrul de email depinde de el.
+
+Fișierele:
+- .github/workflows/actona_sync.yml, unique_sync.yml, stoc_updater.yml (Obsession): programarea, cele 3 încercări și alerta
+- .github/workflows/sync_attempt.yml: o încercare completă, comună tuturor
+- .github/workflows/monitor.yml și check_freshness.py: verificarea zilnică (48 de ore)
+- download_actona.py, download_unique.py, download_script.py (Obsession): descărcarea
+- run_download.py: pornește descărcarea și păstrează eroarea
+- check_stock.py: respinge fișierele greșite; limitele sunt la începutul fișierului
+- send_alert.py: emailul; ghid_reparare.txt: textul acestui ghid
+
+Pași de diagnostic:
+1. Citește jurnalul fiecărei încercări: pasul care a eșuat și mesajul exact.
+2. Compară cu ultima rulare reușită: s-a schimbat codul, sistemul GitHub sau răspunsul furnizorului?
+3. Dacă eșuează toți trei la fel, cauza este la GitHub sau în partea comună. Dacă eșuează unul singur, este de obicei la furnizor.
+4. Pentru Unique, linkul din script se poate deschide în browser; eroarea de acolo este mai completă.
+5. Repară pe o ramură și testează acolo ("alerta" = 3 eșecuri și email; "reincercare" = un eșec, apoi rulare normală).
+6. Cere aprobarea pentru main, apoi rulează pe main și verifică data și numărul de produse.
+7. Actualizează ghidul din Drive, ghid_reparare.txt, SISTEME și DECIZII.
