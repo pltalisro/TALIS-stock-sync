@@ -102,8 +102,17 @@ jobs:
             echo "Nu exista modificari."
           else
             git commit -m "Update stoc $SUPPLIER $(date +'%Y-%m-%d')"
-            git pull --rebase
-            git push
+            # Another supplier may be saving at the same moment: try again.
+            for try in 1 2 3 4 5 6; do
+              if git pull --rebase && git push; then
+                exit 0
+              fi
+              echo "Salvarea a fost respinsa (incercarea $try). Reiau."
+              git rebase --abort 2>/dev/null || true
+              sleep $((RANDOM % 10 + 5))
+            done
+            echo "EROARE: fisierul nu a putut fi salvat in GitHub."
+            exit 1
           fi
 
       - name: Incercare reusita
