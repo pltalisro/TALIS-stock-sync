@@ -6,6 +6,11 @@ on:
     # Punem un minut ciudat (15) ca sa evitam aglomeratia de la ora fixa
     - cron: '15 5 * * *'
   workflow_dispatch: # Buton manual
+    inputs:
+      test_alerta:
+        description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,6 +23,12 @@ jobs:
         uses: actions/checkout@v3
         with:
           fetch-depth: 0 # Luam tot istoricul pentru a evita erori la diff
+
+      - name: Test alerta (doar la cerere)
+        if: ${{ inputs.test_alerta }}
+        run: |
+          echo "Eroare provocata intentionat, pentru testul alertei."
+          exit 1
 
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -55,19 +66,13 @@ jobs:
             git push
           fi
 
-      - name: Notificare Email la Eroare
+      - name: Alerta email la eroare
         if: failure()
-        uses: dawidd6/action-send-mail@v3
-        with:
-          server_address: smtp.gmail.com
-          server_port: 465
-          username: ${{ secrets.MAIL_USERNAME }}
-          password: ${{ secrets.MAIL_PASSWORD }}
-          subject: ALERTĂ - Sincronizarea Stoc a Eșuat
-          to: contact@talis.ro
-          from: Automatizare Stoc
-          body: |
-            Salut,
-            
-            Sincronizarea automata a stocului a intampinat o eroare.
-            Verifica logurile aici: https://github.com/${{ github.repository }}/actions
+        env:
+          SUPPLIER: Obsession
+          ALERT_TO: contact@talis.ro
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IS_TEST: ${{ inputs.test_alerta }}
+        run: python3 send_alert.py

@@ -5,6 +5,11 @@ on:
     # Ruleaza in fiecare zi la ora 04:30 UTC (06:30 sau 07:30 ora RO)
     - cron: '30 4 * * *'
   workflow_dispatch: # Permite rularea manuala
+    inputs:
+      test_alerta:
+        description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +22,12 @@ jobs:
         uses: actions/checkout@v3
         with:
           fetch-depth: 0
+
+      - name: Test alerta (doar la cerere)
+        if: ${{ inputs.test_alerta }}
+        run: |
+          echo "Eroare provocata intentionat, pentru testul alertei."
+          exit 1
 
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -51,3 +62,14 @@ jobs:
             git commit -m "Update stoc Actona $(date +'%Y-%m-%d')"
             git push
           fi
+
+      - name: Alerta email la eroare
+        if: failure()
+        env:
+          SUPPLIER: Actona
+          ALERT_TO: contact@talis.ro
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IS_TEST: ${{ inputs.test_alerta }}
+        run: python3 send_alert.py

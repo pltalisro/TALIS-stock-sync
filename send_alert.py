@@ -1,0 +1,53 @@
+"""Send an email when a stock sync workflow fails.
+
+Uses only the standard library, so it also works when the Python setup step
+itself is what failed.
+"""
+import os
+import smtplib
+import sys
+from email.message import EmailMessage
+
+SMTP_HOST = 'smtp.gmail.com'
+SMTP_PORT = 465
+
+
+def build_message(supplier, sender, recipient, run_url, is_test):
+    prefix = 'TEST - ' if is_test else ''
+    msg = EmailMessage()
+    msg['Subject'] = f'{prefix}ALERTĂ: stocul {supplier} nu s-a actualizat'
+    msg['From'] = f'Automatizare Stoc <{sender}>'
+    msg['To'] = recipient
+    intro = 'Acesta este un test. Stocul nu a fost modificat.\n\n' if is_test else ''
+    msg.set_content(
+        f'{intro}'
+        f'Sincronizarea automată a stocului {supplier} a eșuat.\n'
+        'Până la reparare, magazinul folosește ultimul fișier de stoc bun.\n\n'
+        f'Detalii: {run_url}\n'
+    )
+    return msg
+
+
+def main():
+    # Google shows app passwords in groups of four; the spaces are not part of it.
+    sender = os.environ.get('MAIL_USERNAME', '').strip()
+    password = ''.join(os.environ.get('MAIL_PASSWORD', '').split())
+    if not sender or not password:
+        print('EROARE: lipsesc secretele MAIL_USERNAME sau MAIL_PASSWORD. Alerta nu a fost trimisa.')
+        return 1
+    msg = build_message(
+        os.environ['SUPPLIER'], sender, os.environ['ALERT_TO'],
+        os.environ['RUN_URL'], os.environ.get('IS_TEST') == 'true')
+    try:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30) as smtp:
+            smtp.login(sender, password)
+            smtp.send_message(msg)
+    except (smtplib.SMTPException, OSError) as e:
+        print(f'EROARE: alerta nu a fost trimisa: {e}')
+        return 1
+    print('Alerta a fost trimisa.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

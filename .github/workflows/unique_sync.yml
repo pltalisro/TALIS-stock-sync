@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '45 4 * * *' # Ruleaza la 06:45 RO
   workflow_dispatch:
+    inputs:
+      test_alerta:
+        description: 'Test: provoaca o eroare si trimite emailul de alerta (stocul nu se modifica)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -14,6 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v3
       
+      - name: Test alerta (doar la cerere)
+        if: ${{ inputs.test_alerta }}
+        run: |
+          echo "Eroare provocata intentionat, pentru testul alertei."
+          exit 1
+
       - name: Setup Python
         uses: actions/setup-python@v4
         with:
@@ -33,3 +44,14 @@ jobs:
             git commit -m "Update stoc Unique $(date +'%Y-%m-%d')"
             git push
           fi
+
+      - name: Alerta email la eroare
+        if: failure()
+        env:
+          SUPPLIER: Unique
+          ALERT_TO: contact@talis.ro
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IS_TEST: ${{ inputs.test_alerta }}
+        run: python3 send_alert.py
