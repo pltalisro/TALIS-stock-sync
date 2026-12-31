@@ -1,0 +1,111 @@
+name: Incercare Sincronizare (piesa comuna)
+
+# One attempt to update the stock of one supplier. Called up to three times by
+# each supplier workflow; it never fails the run, it reports ok=true instead.
+on:
+  workflow_call:
+    inputs:
+      supplier:
+        type: string
+        required: true
+      wait_minutes:
+        type: number
+        default: 0
+      force_error:
+        type: boolean
+        default: false
+      accept_file:
+        type: boolean
+        default: false
+    outputs:
+      ok:
+        value: ${{ jobs.attempt.outputs.ok }}
+      reason:
+        value: ${{ jobs.attempt.outputs.reason }}
+      time:
+        value: ${{ jobs.attempt.outputs.time }}
+
+permissions:
+  contents: write
+
+jobs:
+  attempt:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 240
+    outputs:
+      ok: ${{ steps.done.outputs.ok }}
+      reason: ${{ steps.check.outputs.reason || steps.download.outputs.reason || steps.test.outputs.reason }}
+      time: ${{ steps.time.outputs.time }}
+    steps:
+      - name: Asteptare inainte de reincercare
+        if: ${{ inputs.wait_minutes > 0 }}
+        run: sleep ${{ inputs.wait_minutes }}m
+
+      - name: Ora incercarii
+        id: time
+        run: echo "time=$(TZ=Europe/Bucharest date +'%d.%m.%Y %H:%M')" >> "$GITHUB_OUTPUT"
+
+      # The branch name (not the commit that started the run), so a retry
+      # hours later starts from the newest files.
+      - name: Checkout cod
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Eroare de test (doar la cerere)
+        id: test
+        if: ${{ inputs.force_error }}
+        run: |
+          echo "reason=eroare provocată intenționat, pentru test" >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+
+      - name: Instalare biblioteca SFTP
+        if: ${{ inputs.supplier == 'Actona' }}
+        run: pip install paramiko
+
+      - name: Descarcare fisier de la furnizor
+        id: download
+        timeout-minutes: 10
+        env:
+          SUPPLIER: ${{ inputs.supplier }}
+          ACTONA_SFTP_HOST: ${{ inputs.supplier == 'Actona' && secrets.ACTONA_SFTP_HOST || '' }}
+          ACTONA_SFTP_USER: ${{ inputs.supplier == 'Actona' && secrets.ACTONA_SFTP_USER || '' }}
+          ACTONA_SFTP_PASS: ${{ inputs.supplier == 'Actona' && secrets.ACTONA_SFTP_PASS || '' }}
+          OBSESSION_FTP_HOST: ${{ inputs.supplier == 'Obsession' && secrets.OBSESSION_FTP_HOST || '' }}
+          OBSESSION_FTP_USER: ${{ inputs.supplier == 'Obsession' && secrets.OBSESSION_FTP_USER || '' }}
+          OBSESSION_FTP_PASSWORD: ${{ inputs.supplier == 'Obsession' && secrets.OBSESSION_FTP_PASSWORD || '' }}
+        run: python run_download.py "$SUPPLIER"
+
+      - name: Verificare continut fisier
+        id: check
+        env:
+          SUPPLIER: ${{ inputs.supplier }}
+          ACCEPT_FILE: ${{ inputs.accept_file }}
+        run: python check_stock.py "$SUPPLIER"
+
+      - name: Salvare in GitHub
+        env:
+          SUPPLIER: ${{ inputs.supplier }}
+        run: |
+          file="stoc_${SUPPLIER,,}.csv"
+          git config --global user.name 'GitHub Action'
+          git config --global user.email 'action@github.com'
+          git add "$file"
+          if git diff --staged --quiet; then
+            echo "Nu exista modificari."
+          else
+            git commit -m "Update stoc $SUPPLIER $(date +'%Y-%m-%d')"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Incercare reusita
+        id: done
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
